@@ -1,0 +1,6 @@
+{
+  "name": "MediVault AI",
+  "description": "AI-powered digital medical records management platform for prescriptions, lab reports, diagnostic imaging enhancement, and 50+ language medical translation.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
