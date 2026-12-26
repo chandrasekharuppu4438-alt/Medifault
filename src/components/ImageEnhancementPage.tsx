@@ -9,11 +9,12 @@ import {
   Save,
   ScanLine,
   SlidersHorizontal,
+  Sparkles,
   Upload,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { runMedicalImageEnhancement, type EnhancementOptions } from '../lib/imageEnhancement';
-import type { AIAnalysisRecord, EnhancementMetrics, MedicalDocument } from '../types';
+import type { AIAnalysisRecord, EnhancementMetrics, MedicalDocument, ScanAnalysisData } from '../types';
 
 const RADIOLOGY_IMAGE = '/src/assets/images/illustration_radiology_scan_1798258020511.jpg';
 
@@ -49,6 +50,9 @@ export function ImageEnhancementPage({
 
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [analyzingScan, setAnalyzingScan] = useState(false);
+  const [scanAnalysis, setScanAnalysis] = useState<ScanAnalysisData | null>(null);
+  const [directFile, setDirectFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [heroLoaded, setHeroLoaded] = useState(true);
@@ -157,9 +161,28 @@ export function ImageEnhancementPage({
     }
     setError(null);
     setSavedNotice(null);
+    setScanAnalysis(null);
     setSelectedDocId('');
+    setDirectFile(file);
     const url = URL.createObjectURL(file);
     loadImageForProcessing(url, file.name.replace(/\.[^.]+$/, ''));
+  }
+
+  async function handleIdentifyScanIssues() {
+    if (!selectedDocId && !directFile) return;
+    setAnalyzingScan(true);
+    setError(null);
+    try {
+      const { scanAnalysis: result } = await api.analyzeScan(
+        token,
+        directFile ? { file: directFile } : { documentId: selectedDocId },
+      );
+      setScanAnalysis(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to analyze medical scan.');
+    } finally {
+      setAnalyzingScan(false);
+    }
   }
 
   async function handleSaveReport() {
@@ -304,19 +327,10 @@ export function ImageEnhancementPage({
               </div>
             )}
           </div>
-          <div className="lg:col-span-7 p-8 flex flex-col justify-center space-y-4">
+          <div className="lg:col-span-7 p-8 flex flex-col justify-center">
             <h3 className="font-display text-xl font-bold text-[#0B1F3A]">
               Deterministic Medical Image Clarity Suite
             </h3>
-            <p className="text-sm text-[#486581] leading-relaxed">
-              Load an MRI, X-Ray, CT scan, or blurry medical document photograph to evaluate sharpness variance and apply real-time visual clarity controls while keeping the original file intact.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs text-[#1E3A5F]">
-              <p>1. Laplacian variance blur detection & quality rating</p>
-              <p>2. Edge-preserving bilateral noise reduction</p>
-              <p>3. Adaptive percentile contrast stretching</p>
-              <p>4. Unsharp masking & split-curtain comparison</p>
-            </div>
           </div>
         </div>
       ) : (
@@ -606,6 +620,15 @@ export function ImageEnhancementPage({
             <div className="pt-3 border-t border-[#E2EBF3] space-y-2.5">
               <button
                 type="button"
+                disabled={analyzingScan || (!selectedDocId && !directFile)}
+                onClick={handleIdentifyScanIssues}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#0284C7] text-white text-sm font-semibold hover:bg-[#0369A1] disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
+              >
+                {analyzingScan ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {analyzingScan ? 'Identifying Scan Issues...' : 'Identify Scan Issues & Explain'}
+              </button>
+              <button
+                type="button"
                 disabled={saving || !metrics}
                 onClick={handleSaveReport}
                 className="w-full py-2.5 px-4 rounded-lg bg-[#0B1F3A] text-white text-sm font-semibold hover:bg-[#122B4D] disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
@@ -624,6 +647,53 @@ export function ImageEnhancementPage({
               </button>
             </div>
           </div>
+
+          {/* Below Viewport: AI Scan Problem & Plain-Language Explanation */}
+          {scanAnalysis && (
+            <div className="lg:col-span-12 bg-white rounded-xl border border-[#E2EBF3] p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-base font-bold text-[#0B1F3A]">
+                    Scan Findings &amp; Understandable Summary — {scanAnalysis.scanType}
+                  </h3>
+                  <p className="text-xs text-[#627D98] mt-0.5">{scanAnalysis.documentTitle}</p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-sky-200 bg-[#F0F9FF] p-4 space-y-1.5">
+                <p className="text-xs font-bold text-[#0369A1]">Plain-Language Explanation</p>
+                <p className="text-sm text-[#0B1F3A] leading-relaxed whitespace-pre-wrap">
+                  {scanAnalysis.plainLanguageSummary}
+                </p>
+              </div>
+
+              {scanAnalysis.detectedIssues.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-1.5">
+                  <p className="text-xs font-bold text-amber-900">Identified Issues / Observations</p>
+                  <ul className="list-disc pl-5 text-sm text-amber-950 space-y-1">
+                    {scanAnalysis.detectedIssues.map((issue, i) => (
+                      <li key={i}>{issue}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {scanAnalysis.questionsForDoctor.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-bold text-[#0B1F3A]">Questions for Your Doctor / Radiologist</p>
+                  <ul className="list-disc pl-5 text-xs text-[#486581] space-y-1">
+                    {scanAnalysis.questionsForDoctor.map((q, i) => (
+                      <li key={i}>{q}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <p className="text-xs text-[#627D98] border-t border-[#E2EBF3] pt-3">
+                {scanAnalysis.disclaimer}
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>

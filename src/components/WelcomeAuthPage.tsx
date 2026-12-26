@@ -15,6 +15,12 @@ import {
   User,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import {
+  isFirebaseConfigured,
+  signInWithFirebaseEmail,
+  signInWithGoogle,
+  signUpWithFirebaseEmail,
+} from '../lib/firebase';
 import type { PatientUser } from '../types';
 
 const HERO_IMAGE = '/src/assets/images/hero_medical_vault_1798258019748.jpg';
@@ -25,8 +31,10 @@ interface WelcomeAuthPageProps {
 
 export function WelcomeAuthPage({ onAuthenticated }: WelcomeAuthPageProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
 
   // OTP state
@@ -76,6 +84,60 @@ export function WelcomeAuthPage({ onAuthenticated }: WelcomeAuthPageProps) {
   function switchMode(nextMode: 'signin' | 'signup') {
     setMode(nextMode);
     resetOtpState();
+  }
+
+  async function handleGoogleSignIn() {
+    setError(null);
+    setInfo(null);
+    setLoading(true);
+    try {
+      const fb = await signInWithGoogle();
+      const { token, user } = await api.firebaseLogin({
+        idToken: fb.idToken,
+        fullName: fb.fullName,
+      });
+      onAuthenticated(token, user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleFirebaseEmailSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setInfo(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError('Please enter your email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (mode === 'signup' && fullName.trim().length < 2) {
+      setError('Please enter your full name.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const fb =
+        mode === 'signup'
+          ? await signUpWithFirebaseEmail(trimmedEmail, password, fullName.trim())
+          : await signInWithFirebaseEmail(trimmedEmail, password);
+      const { token, user } = await api.firebaseLogin({
+        idToken: fb.idToken,
+        fullName: fb.fullName || fullName.trim(),
+        mobileNumber: mobileNumber.trim(),
+      });
+      onAuthenticated(token, user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleGenerateOtp() {
@@ -235,64 +297,15 @@ export function WelcomeAuthPage({ onAuthenticated }: WelcomeAuthPageProps) {
 
         {/* Hero Copy */}
         <div className="relative z-10 max-w-xl my-10 lg:my-0">
-          <p className="text-sm font-medium text-[#7DD3FC] mb-4">
-            Digital Clinical Vault · 54 Languages · Secure OTP Access
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-bold leading-[1.12] tracking-tight text-white mb-5">
+          <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-bold leading-[1.12] tracking-tight text-white mb-4">
             Your Health Records. One Secure Digital Home.
           </h1>
           <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-lg">
-            Transform your medical documents into organized, understandable, multilingual digital records using AI.
+            Organize prescriptions, blood reports, and scans in one place.
           </p>
-
-          <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5 pt-8 border-t border-white/15">
-            <div className="flex items-start gap-3">
-              <FileText className="h-5 w-5 text-[#7DD3FC] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold text-white">Handwritten & Printed OCR</p>
-                <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                  Confidence-scored prescription extraction that flags uncertain text instead of guessing.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <ScanEye className="h-5 w-5 text-[#7DD3FC] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold text-white">Lab & Scan Intelligence</p>
-                <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                  Plain-language blood report explanations and non-destructive MRI/X-Ray visual clarity tools.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Globe2 className="h-5 w-5 text-[#7DD3FC] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold text-white">54 Medical Languages</p>
-                <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                  Telugu, Hindi, Tamil, Spanish, Arabic, and 49 more — preserving exact medicine names & dosages.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Lock className="h-5 w-5 text-[#7DD3FC] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold text-white">Patient-Isolated Vault</p>
-                <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                  Hashed OTP verification, rate-limited access, and full data export & deletion controls.
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
 
-        {/* Footer trust note */}
-        <div className="relative z-10 text-xs text-slate-300 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span>Hashed OTP Authentication</span>
-          <span aria-hidden="true">·</span>
-          <span>5-Minute Code Expiry</span>
-          <span aria-hidden="true">·</span>
-          <span>Patient-Controlled Medical Storage</span>
-        </div>
+        <div className="relative z-10" />
       </div>
 
       {/* Right Authentication Panel */}
@@ -334,8 +347,8 @@ export function WelcomeAuthPage({ onAuthenticated }: WelcomeAuthPageProps) {
             </h2>
             <p className="text-sm text-[#486581] mt-1.5">
               {mode === 'signin'
-                ? 'Enter your email address to receive a secure 6-digit one-time passcode.'
-                : 'Verify your email with a one-time passcode to activate your private digital records home.'}
+                ? 'Continue with Google or sign in with your email to access your medical records.'
+                : 'Create your private digital medical records home with Google or email.'}
             </p>
           </div>
 
@@ -353,6 +366,176 @@ export function WelcomeAuthPage({ onAuthenticated }: WelcomeAuthPageProps) {
               {info}
             </div>
           )}
+
+          {/* Direct Google Sign-In via Firebase */}
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={loading}
+            className="w-full py-2.5 px-4 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#0B1F3A] text-sm font-semibold shadow-xs transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60"
+          >
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+              />
+            </svg>
+            Continue with Google
+          </button>
+
+          {!isFirebaseConfigured && (
+            <p className="mt-2 text-xs text-[#627D98] text-center">
+              Add <code className="font-mono">VITE_FIREBASE_*</code> keys in <code className="font-mono">.env</code> / Render to enable Google &amp; Password sign-in.
+            </p>
+          )}
+
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#CBD5E1]" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-[#F6F9FC] px-2.5 text-[#627D98] font-medium">or</span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 mb-4 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMethod('password');
+                setError(null);
+                setInfo(null);
+              }}
+              className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                authMethod === 'password'
+                  ? 'bg-[#E6F6FC] text-[#0369A1]'
+                  : 'text-[#627D98] hover:text-[#0B1F3A]'
+              }`}
+            >
+              Email &amp; Password
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMethod('otp');
+                setError(null);
+                setInfo(null);
+              }}
+              className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                authMethod === 'otp'
+                  ? 'bg-[#E6F6FC] text-[#0369A1]'
+                  : 'text-[#627D98] hover:text-[#0B1F3A]'
+              }`}
+            >
+              Email OTP
+            </button>
+          </div>
+
+          {authMethod === 'password' ? (
+            <form onSubmit={handleFirebaseEmailSubmit} className="space-y-4">
+              {mode === 'signup' && (
+                <div>
+                  <label htmlFor="fb-fullname" className="block text-sm font-medium text-[#1E3A5F] mb-1.5">
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="h-4 w-4 text-[#627D98] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="fb-fullname"
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g., Ananya Sharma"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#0B1F3A] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/30 focus:border-[#0284C7]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="fb-email" className="block text-sm font-medium text-[#1E3A5F] mb-1.5">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="h-4 w-4 text-[#627D98] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="fb-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="patient@example.com"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#0B1F3A] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/30 focus:border-[#0284C7]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="fb-password" className="block text-sm font-medium text-[#1E3A5F] mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="h-4 w-4 text-[#627D98] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="fb-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#0B1F3A] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/30 focus:border-[#0284C7]"
+                  />
+                </div>
+              </div>
+
+              {mode === 'signup' && (
+                <div>
+                  <label htmlFor="fb-mobile" className="block text-sm font-medium text-[#1E3A5F] mb-1.5">
+                    Mobile Number (optional)
+                  </label>
+                  <div className="relative">
+                    <Phone className="h-4 w-4 text-[#627D98] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="fb-mobile"
+                      type="tel"
+                      value={mobileNumber}
+                      onChange={(e) => setMobileNumber(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#0B1F3A] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/30 focus:border-[#0284C7]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#0B1F3A] hover:bg-[#122B4D] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {loading
+                  ? 'Authenticating...'
+                  : mode === 'signin'
+                    ? 'Sign In'
+                    : 'Create Account'}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+          ) : (
+            <>
 
           {previewOtp && (
             <div className="mb-5 rounded-lg border border-cyan-300 bg-[#E6F6FC] px-4 py-3.5 text-sm text-[#0B1F3A]">
@@ -573,6 +756,8 @@ export function WelcomeAuthPage({ onAuthenticated }: WelcomeAuthPageProps) {
               </div>
             )}
           </form>
+            </>
+          )}
 
           {/* Bottom Account Switch Link */}
           <div className="mt-8 pt-6 border-t border-[#E2EBF3] text-center text-sm text-[#486581]">

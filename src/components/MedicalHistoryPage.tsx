@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpDown, Calendar, Clock, FileText, Upload } from 'lucide-react';
-import type { AIAnalysisRecord, MedicalDocument, PageId } from '../types';
+import { ArrowRight, ArrowUpDown, BarChart3, Calendar, Clock, FileText, Upload } from 'lucide-react';
+import { DOCUMENT_CATEGORIES, type AIAnalysisRecord, type MedicalDocument, type PageId } from '../types';
 
 interface MedicalHistoryPageProps {
   documents: MedicalDocument[];
@@ -54,6 +54,56 @@ export function MedicalHistoryPage({
           {sortOrder === 'newest' ? 'Newest First' : 'Oldest First'}
         </button>
       </div>
+
+      {/* Category Breakdown Chart */}
+      {documents.length > 0 && (() => {
+        const counts = DOCUMENT_CATEGORIES.map((category) => ({
+          category,
+          count: documents.filter((d) => d.category === category).length,
+        }));
+        const maxCount = Math.max(1, ...counts.map((c) => c.count));
+        const barColors: Record<string, string> = {
+          'Prescriptions': 'bg-[#0284C7]',
+          'Blood Reports': 'bg-rose-500',
+          'MRI': 'bg-indigo-600',
+          'X-Ray': 'bg-teal-600',
+          'CT Scan': 'bg-amber-500',
+          'Other Documents': 'bg-slate-500',
+        };
+        return (
+          <div className="bg-white rounded-xl border border-[#E2EBF3] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-[#0284C7]" />
+                <h3 className="font-display text-sm font-bold text-[#0B1F3A]">
+                  Medical Records Summary Chart
+                </h3>
+              </div>
+              <span className="text-xs font-mono tabular-nums text-[#627D98]">
+                Total: {documents.length}
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              {counts.map(({ category, count }) => (
+                <div key={category} className="grid grid-cols-12 items-center gap-3 text-xs">
+                  <span className="col-span-4 sm:col-span-3 font-medium text-[#1E3A5F] truncate">
+                    {category}
+                  </span>
+                  <div className="col-span-6 sm:col-span-8 h-3 rounded-full bg-[#F1F5F9] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${barColors[category] || 'bg-[#0284C7]'}`}
+                      style={{ width: `${count === 0 ? 0 : Math.max(6, Math.round((count / maxCount) * 100))}%` }}
+                    />
+                  </div>
+                  <span className="col-span-2 sm:col-span-1 text-right font-mono font-bold tabular-nums text-[#0B1F3A]">
+                    {count}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {documents.length === 0 ? (
         <div className="bg-white rounded-xl border border-[#E2EBF3] p-12 text-center">

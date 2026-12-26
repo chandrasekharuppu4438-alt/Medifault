@@ -5,6 +5,7 @@ import type {
   EnhancementMetrics,
   MedicalDocument,
   PatientUser,
+  ScanAnalysisData,
   TranslationData,
 } from '../types';
 
@@ -82,6 +83,20 @@ export const api = {
     return handleResponse<{ token: string; user: PatientUser }>(res);
   },
 
+  async firebaseLogin(payload: {
+    idToken: string;
+    fullName?: string;
+    mobileNumber?: string;
+    preferredLanguage?: string;
+  }) {
+    const res = await fetch('/api/auth/firebase', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<{ token: string; user: PatientUser }>(res);
+  },
+
   async getMe(token: string) {
     const res = await fetch('/api/auth/me', { headers: authHeaders(token) });
     return handleResponse<{
@@ -109,7 +124,7 @@ export const api = {
 
   async updateProfile(
     token: string,
-    patch: { fullName?: string; mobileNumber?: string; preferredLanguage?: string },
+    patch: { fullName?: string; mobileNumber?: string; address?: string; preferredLanguage?: string },
   ) {
     const res = await fetch('/api/profile', {
       method: 'PATCH',
@@ -240,6 +255,25 @@ export const api = {
       body: JSON.stringify(payload),
     });
     return handleResponse<{ analysis: AIAnalysisRecord }>(res);
+  },
+
+  async analyzeScan(token: string, payload: { documentId?: string; file?: File }) {
+    if (payload.file) {
+      const form = new FormData();
+      form.append('file', payload.file);
+      const res = await fetch('/api/ai/scan-analysis', {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: form,
+      });
+      return handleResponse<{ scanAnalysis: ScanAnalysisData }>(res);
+    }
+    const res = await fetch('/api/ai/scan-analysis', {
+      method: 'POST',
+      headers: authHeaders(token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ documentId: payload.documentId }),
+    });
+    return handleResponse<{ scanAnalysis: ScanAnalysisData }>(res);
   },
 
   async translateText(

@@ -33,6 +33,7 @@ export interface PatientUser {
   fullName: string;
   email: string;
   mobileNumber: string;
+  address?: string;
   preferredLanguage: string;
   createdAt: string;
   lastLoginAt: string;
@@ -70,6 +71,7 @@ export interface PrescriptionAnalysisData {
   clinicName?: string;
   prescriptionDate?: string;
   rawExtractedText: string;
+  plainLanguageSummary?: string;
   overallConfidence: number;
   medicines: PrescriptionMedicine[];
   generalWarnings: string[];
@@ -117,6 +119,16 @@ export interface ImageEnhancementData {
   documentId?: string;
   documentTitle: string;
   metrics: EnhancementMetrics;
+  disclaimer: string;
+}
+
+export interface ScanAnalysisData {
+  documentId?: string;
+  documentTitle: string;
+  scanType: string;
+  detectedIssues: string[];
+  plainLanguageSummary: string;
+  questionsForDoctor: string[];
   disclaimer: string;
 }
 

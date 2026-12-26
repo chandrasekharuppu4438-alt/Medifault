@@ -18,10 +18,12 @@ import {
 } from './server/db.ts';
 import {
   analyzeBloodReportDocument,
+  analyzeMedicalScanDocument,
   analyzePrescriptionDocument,
   translateMedicalText,
 } from './server/gemini.ts';
 import { dispatchOtpEmail } from './server/mailer.ts';
+import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './server/firebase.ts';
 import {
   DOCUMENT_CATEGORIES,
   type AIAnalysisRecord,
@@ -404,6 +406,63 @@ async function startServer() {
     }
   });
 
+  // --- AUTH: Firebase Authentication (Google Sign-In & Email/Password) ---
+  app.post('/api/auth/firebase', async (req: Request, res: Response) => {
+    try {
+      if (!isFirebaseAdminConfigured()) {
+        res.status(503).json({
+          error: 'Firebase authentication is not configured on the server. Set VITE_FIREBASE_PROJECT_ID.',
+        });
+        return;
+      }
+
+      const { idToken, fullName, mobileNumber, preferredLanguage } = req.body ?? {};
+      if (typeof idToken !== 'string' || !idToken.trim()) {
+        res.status(400).json({ error: 'Firebase ID token is required.' });
+        return;
+      }
+
+      const decoded = await verifyFirebaseIdToken(idToken.trim());
+      const cleanEmail = sanitizeEmail(decoded.email || '');
+      if (!cleanEmail || !isValidEmail(cleanEmail)) {
+        res.status(400).json({ error: 'Verified email address is required from Firebase.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      let user = await db.findUserByEmail(cleanEmail);
+      if (!user) {
+        const fallbackName = cleanEmail.split('@')[0] || 'Patient';
+        const candidateName =
+          (typeof fullName === 'string' && fullName.trim()) ||
+          (typeof decoded.name === 'string' && decoded.name.trim()) ||
+          fallbackName;
+
+        user = {
+          id: crypto.randomUUID(),
+          fullName: candidateName.slice(0, 120),
+          email: cleanEmail,
+          mobileNumber: typeof mobileNumber === 'string' ? mobileNumber.trim().slice(0, 30) : '',
+          preferredLanguage:
+            typeof preferredLanguage === 'string' && preferredLanguage.trim()
+              ? preferredLanguage.trim()
+              : 'en',
+          createdAt: nowIso,
+          lastLoginAt: nowIso,
+        };
+        await db.createUser(user);
+      } else {
+        user = (await db.updateUser(user.id, { lastLoginAt: nowIso })) ?? user;
+      }
+
+      const { token } = await db.createSession(user.id, req.headers['user-agent'] || 'Web Browser');
+      res.json({ token, user });
+    } catch (err) {
+      console.error('Firebase auth error:', err);
+      res.status(401).json({ error: 'Unable to verify Firebase authentication token.' });
+    }
+  });
+
   // --- AUTH: Current session & logout ---
   app.get('/api/auth/me', requireAuth, async (req: AuthedRequest, res: Response) => {
     const sessions = await db.listUserSessions(req.user!.id);
@@ -429,7 +488,7 @@ async function startServer() {
   // --- PROFILE ---
   app.patch('/api/profile', requireAuth, async (req: AuthedRequest, res: Response) => {
     try {
-      const { fullName, mobileNumber, preferredLanguage } = req.body ?? {};
+      const { fullName, mobileNumber, address, preferredLanguage } = req.body ?? {};
       const patch: Partial<PatientUser> = {};
       if (typeof fullName === 'string') {
         const clean = fullName.trim();
@@ -441,11 +500,14 @@ async function startServer() {
       }
       if (typeof mobileNumber === 'string') {
         const clean = mobileNumber.trim();
-        if (!/^[+\d][\d\s\-()]{6,20}$/.test(clean)) {
+        if (clean && !/^[+\d][\d\s\-()]{6,20}$/.test(clean)) {
           res.status(400).json({ error: 'Enter a valid mobile number.' });
           return;
         }
         patch.mobileNumber = clean;
+      }
+      if (typeof address === 'string') {
+        patch.address = address.trim().slice(0, 300);
       }
       if (typeof preferredLanguage === 'string' && preferredLanguage.trim().length <= 16) {
         patch.preferredLanguage = preferredLanguage.trim();
@@ -737,6 +799,53 @@ async function startServer() {
       } catch (err) {
         console.error('Blood report AI error:', err);
         const message = err instanceof Error ? err.message : 'Laboratory report analysis failed.';
+        res.status(502).json({ error: message });
+      }
+    },
+  );
+
+  // --- AI: Medical Scan (MRI / X-Ray / CT) Issue & Explanation ---
+  app.post(
+    '/api/ai/scan-analysis',
+    requireAuth,
+    upload.single('file'),
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        let buffer: Buffer;
+        let mimeType: string;
+        let documentTitle = 'Medical Scan';
+        let documentId: string | undefined;
+
+        if (req.file) {
+          const mime = req.file.mimetype.toLowerCase();
+          if (!ALLOWED_MIMES[mime] || !verifyMagicBytes(req.file.buffer, mime)) {
+            res.status(400).json({ error: 'Upload a valid JPG, JPEG, or PNG medical scan.' });
+            return;
+          }
+          buffer = req.file.buffer;
+          mimeType = mime === 'image/jpg' ? 'image/jpeg' : mime;
+          documentTitle = path.basename(req.file.originalname || 'Medical Scan').slice(0, 140);
+        } else if (typeof req.body?.documentId === 'string') {
+          const doc = await db.findDocument(req.user!.id, req.body.documentId);
+          if (!doc) {
+            res.status(404).json({ error: 'Selected scan not found in your vault.' });
+            return;
+          }
+          const fullPath = resolveConfinedUploadPath(doc.storedFileName);
+          buffer = fs.readFileSync(fullPath);
+          mimeType = doc.mimeType;
+          documentTitle = doc.title;
+          documentId = doc.id;
+        } else {
+          res.status(400).json({ error: 'Provide either a vault documentId or upload a scan file.' });
+          return;
+        }
+
+        const scanData = await analyzeMedicalScanDocument(buffer, mimeType, documentTitle, documentId);
+        res.json({ scanAnalysis: scanData });
+      } catch (err) {
+        console.error('Scan analysis AI error:', err);
+        const message = err instanceof Error ? err.message : 'Medical scan analysis failed.';
         res.status(502).json({ error: message });
       }
     },

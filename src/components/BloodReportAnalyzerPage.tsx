@@ -293,19 +293,10 @@ export function BloodReportAnalyzerPage({
               </div>
             )}
           </div>
-          <div className="lg:col-span-7 p-8 flex flex-col justify-center space-y-4">
+          <div className="lg:col-span-7 p-8 flex flex-col justify-center">
             <h3 className="font-display text-xl font-bold text-[#0B1F3A]">
               Understand Your Lab Results Clearly
             </h3>
-            <p className="text-sm text-[#486581] leading-relaxed">
-              Upload a CBC, Lipid Panel, Thyroid Profile (TSH/T3/T4), Liver Function, Kidney Function, or HbA1c laboratory report in PDF or image format.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs text-[#1E3A5F]">
-              <p>1. Extracts test names, measured values, units, and dates</p>
-              <p>2. Identifies measurements outside printed reference ranges</p>
-              <p>3. Translates medical jargon into simple patient explanations</p>
-              <p>4. Generates helpful follow-up questions for your doctor</p>
-            </div>
           </div>
         </div>
       ) : (

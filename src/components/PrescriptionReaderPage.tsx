@@ -440,6 +440,18 @@ export function PrescriptionReaderPage({
             </div>
           ) : (
             <div className="p-5 space-y-6">
+              {/* Plain-Language Summary */}
+              {draft.plainLanguageSummary && (
+                <div className="rounded-lg border border-sky-200 bg-[#F0F9FF] p-4 space-y-1.5">
+                  <p className="text-xs font-bold text-[#0369A1]">
+                    Understandable Prescription Summary
+                  </p>
+                  <p className="text-sm text-[#0B1F3A] leading-relaxed whitespace-pre-wrap">
+                    {draft.plainLanguageSummary}
+                  </p>
+                </div>
+              )}
+
               {/* General Warnings */}
               {draft.generalWarnings.length > 0 && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-1">
